@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>Interactive Double Pendulum Chaos</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #1a1a1a;
+            color: #eee;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+        #sidebar {
+            width: 300px;
+            padding: 20px;
+            background: #252525;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.5);
+            z-index: 10;
+            overflow-y: auto;
+        }
+        canvas {
+            flex-grow: 1;
+            cursor: crosshair;
+        }
+        .control-group { margin-bottom: 20px; }
+        label { display: block; font-size: 0.9em; margin-bottom: 5px; color: #aaa; }
+        input[type="range"] { width: 100%; cursor: pointer; }
+        .value-display { float: right; color: #00ffcc; font-weight: bold; }
+        button {
+            width: 100%; padding: 10px; cursor: pointer;
+            background: #00ffcc; border: none; border-radius: 4px;
+            font-weight: bold; margin-bottom: 10px; transition: 0.2s;
+        }
+        button:hover { background: #00ccaa; }
+        h2 { color: #00ffcc; border-bottom: 1px solid #444; padding-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+<div id="sidebar">
+    <h2>Double Pendulum</h2>
+    <p style="font-size: 0.8em; color: #888;">スライダーを動かして「カオス」を観察してください。</p>
+    
+    <div class="control-group">
+        <label>重力 (G) <span class="value-display" id="g-val">9.8</span></label>
+        <input type="range" id="g-input" min="0" max="20" step="0.1" value="9.8">
+    </div>
+    <div class="control-group">
+        <label>長さ1 (L1) <span class="value-display" id="l1-val">150</span></label>
+        <input type="range" id="l1-input" min="50" max="300" value="150">
+    </div>
+    <div class="control-group">
+        <label>長さ2 (L2) <span class="value-display" id="l2-val">150</span></label>
+        <input type="range" id="l2-input" min="50" max="300" value="150">
+    </div>
+    <div class="control-group">
+        <label>質量1 (M1) <span class="value-display" id="m1-val">20</span></label>
+        <input type="range" id="m1-input" min="5" max="100" value="20">
+    </div>
+    <div class="control-group">
+        <label>質量2 (M2) <span class="value-display" id="m2-val">20</span></label>
+        <input type="range" id="m2-input" min="5" max="100" value="20">
+    </div>
+    
+    <button id="reset-btn">軌跡をクリア</button>
+    <button id="restart-btn" style="background: #ff4444; color: white;">最初からやり直す</button>
+</div>
+
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const trailCanvas = document.createElement('canvas');
+const trailCtx = trailCanvas.getContext('2d');
+
+// 物理パラメータ
+let g = 0.5, l1 = 150, l2 = 150, m1 = 20, m2 = 20;
+let a1 = Math.PI / 2, a2 = Math.PI / 2; // 角度
+let a1_v = 0, a2_v = 0; // 角速度
+
+function resize() {
+    canvas.width = window.innerWidth - 300;
+    canvas.height = window.innerHeight;
+    trailCanvas.width = canvas.width;
+    trailCanvas.height = canvas.height;
+    clearTrail();
+}
+
+function clearTrail() {
+    trailCtx.clearRect(0, 0, trailCanvas.width, trailCanvas.height);
+}
+
+// UI更新
+const inputs = ['g', 'l1', 'l2', 'm1', 'm2'];
+inputs.forEach(id => {
+    const el = document.getElementById(id + '-input');
+    el.oninput = () => {
+        if(id === 'g') g = parseFloat(el.value) * 0.05; // スケール調整
+        else window[id] = parseFloat(el.value);
+        document.getElementById(id + '-val').innerText = el.value;
+    };
+});
+
+document.getElementById('reset-btn').onclick = clearTrail;
+document.getElementById('restart-btn').onclick = () => {
+    a1 = Math.PI/2; a2 = Math.PI/2; a1_v = 0; a2_v = 0;
+    clearTrail();
+};
+
+window.onresize = resize;
+resize();
+
+function updatePhysics() {
+    // 方程式の簡略化のための変数
+    let num1 = -g * (2 * m1 + m2) * Math.sin(a1);
+    let num2 = -m2 * g * Math.sin(a1 - 2 * a2);
+    let num3 = -2 * Math.sin(a1 - a2) * m2;
+    let num4 = a2_v * a2_v * l2 + a1_v * a1_v * l1 * Math.cos(a1 - a2);
+    let den = l1 * (2 * m1 + m2 - m2 * Math.cos(2 * a1 - 2 * a2));
+    let a1_a = (num1 + num2 + num3 * num4) / den;
+
+    num1 = 2 * Math.sin(a1 - a2);
+    num2 = (a1_v * a1_v * l1 * (m1 + m2));
+    num3 = g * (m1 + m2) * Math.cos(a1);
+    num4 = a2_v * a2_v * l2 * m2 * Math.cos(a1 - a2);
+    den = l2 * (2 * m1 + m2 - m2 * Math.cos(2 * a1 - 2 * a2));
+    let a2_a = (num1 * (num2 + num3 + num4)) / den;
+
+    a1_v += a1_a;
+    a2_v += a2_a;
+    a1 += a1_v;
+    a2 += a2_v;
+
+    // 摩擦（微小な減衰を加えないと数値計算が発散しやすいため）
+    a1_v *= 0.999;
+    a2_v *= 0.999;
+}
+
+let prevX2, prevY2;
+
+function draw() {
+    // 物理計算を1フレーム内で数回回して精度を上げる
+    for(let i=0; i<5; i++) updatePhysics();
+
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 3;
+
+    const x1 = cx + l1 * Math.sin(a1);
+    const y1 = cy + l1 * Math.cos(a1);
+    const x2 = x1 + l2 * Math.sin(a2);
+    const y2 = y1 + l2 * Math.cos(a2);
+
+    // 軌跡を描画
+    if (prevX2) {
+        trailCtx.strokeStyle = '#00ffcc44';
+        trailCtx.lineWidth = 2;
+        trailCtx.beginPath();
+        trailCtx.moveTo(prevX2, prevY2);
+        trailCtx.lineTo(x2, y2);
+        trailCtx.stroke();
+    }
+    prevX2 = x2;
+    prevY2 = y2;
+
+    ctx.drawImage(trailCanvas, 0, 0);
+
+    // 振り子の描画
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 4;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    // おもりの描画
+    ctx.fillStyle = '#ff4444';
+    ctx.beginPath();
+    ctx.arc(x1, y1, m1/4 + 5, 0, Math.PI*2);
+    ctx.fill();
+    
+    ctx.fillStyle = '#00ffcc';
+    ctx.beginPath();
+    ctx.arc(x2, y2, m2/4 + 5, 0, Math.PI*2);
+    ctx.fill();
+
+    requestAnimationFrame(draw);
+}
+
+draw();
+</script>
+</body>
+</html>
